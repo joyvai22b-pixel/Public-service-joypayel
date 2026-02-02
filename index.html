@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Public Service - Rapido Style</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --primary: #f9d806; --dark: #222; --gray: #f4f4f4; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--gray); overflow-x: hidden; }
+        
+        /* 1. PWA & Header */
+        header { background: var(--primary); padding: 15px; text-align: center; font-weight: bold; font-size: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
+        .install-prompt { background: var(--dark); color: white; padding: 10px; text-align: center; font-size: 14px; }
+
+        /* 2. Rapido Look & Layout */
+        .container { padding: 20px; max-width: 500px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        
+        /* 3 & 13. Radar Animation */
+        .radar-container { display: none; text-align: center; padding: 30px; }
+        .radar { width: 80px; height: 80px; border: 4px solid var(--primary); border-radius: 50%; margin: auto; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { transform: scale(0.8); opacity: 0.8; } 100% { transform: scale(1.4); opacity: 0; } }
+
+        /* Buttons & Inputs */
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        .btn { background: var(--dark); color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.3s; }
+        .btn:hover { background: #000; }
+        .btn-yellow { background: var(--primary); color: var(--dark); }
+
+        /* 5. Driver Online/Offline */
+        .status-toggle { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        
+        /* 10. Celebration */
+        #confetti { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 1000; }
+
+        /* Hide Sections Initially */
+        .view { display: none; }
+        .view.active { display: block; }
+
+        /* Admin Secret (11) */
+        #admin-trigger { position: fixed; bottom: 5px; right: 5px; width: 20px; height: 20px; cursor: pointer; opacity: 0.1; }
+    </style>
+</head>
+<body>
+
+<div class="install-prompt" id="pwa-btn">Public Service অ্যাপটি ফোনে ইনস্টল করুন</div>
+<header>PUBLIC SERVICE</header>
+
+<div class="container">
+    <div id="role-view" class="view active">
+        <h3 style="text-align: center;">আপনি কে?</h3>
+        <button class="btn btn-yellow" onclick="switchView('customer-view')">আমি কাস্টমার</button>
+        <button class="btn" onclick="switchView('driver-login-view')" style="margin-top: 15px;">আমি ড্রাইভার</button>
+    </div>
+
+    <div id="customer-view" class="view">
+        <div class="card">
+            <h4>রাইড বুকিং করুন</h4>
+            <input type="text" id="cust-name" placeholder="আপনার নাম">
+            <input type="number" id="cust-phone" placeholder="ফোন নম্বর">
+            <input type="text" id="pickup" placeholder="পিকআপ লোকেশন">
+            <input type="text" id="drop" placeholder="ড্রপ লোকেশন">
+            <select id="category">
+                <option value="Bike">বাইক</option>
+                <option value="Auto">অটো</option>
+                <option value="Toto">টোটো</option>
+                <option value="Ambulance">অ্যাম্বুলেন্স</option>
+            </select>
+            <button class="btn btn-yellow" onclick="requestRide()">বুক করুন</button>
+        </div>
+        <div class="radar-container" id="cust-radar">
+            <div class="radar"></div>
+            <p>আপনার জন্য ড্রাইভার খোঁজা হচ্ছে...</p>
+        </div>
+    </div>
+
+    <div id="driver-login-view" class="view">
+        <div class="card">
+            <h4>ড্রাইভার লগইন/নিবন্ধন</h4>
+            <input type="number" id="driver-phone-input" placeholder="ফোন নম্বর">
+            <button class="btn btn-yellow" onclick="driverLogin()">প্রবেশ করুন</button>
+        </div>
+    </div>
+
+    <div id="driver-dashboard" class="view">
+        <div class="card">
+            <div class="status-toggle">
+                <h4 id="driver-display-name">ড্রাইভার ড্যাশবোর্ড</h4>
+                <button id="online-btn" class="btn" style="width: auto; padding: 5px 15px;" onclick="toggleStatus()">Offline</button>
+            </div>
+            <div id="lock-msg" style="color: red; display: none;">আপনার আইডি লক! ৫০ টাকা রিচার্জ করুন। হেল্পলাইন: 6289071110</div>
+            
+            <div id="driver-search-anim" class="radar-container" style="display: block;">
+                <div class="radar"></div>
+                <p>ভাড়া খোঁজা হচ্ছে...</p>
+            </div>
+
+            <div id="ride-request-card" class="card" style="display: none; border: 2px solid var(--primary);">
+                <p><strong>নতুন ভাড়া!</strong></p>
+                <p id="req-details"></p>
+                <button class="btn btn-yellow" onclick="acceptRide()">রাইড গ্রহণ করুন</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="admin-view" class="view">
+        <div class="card">
+            <h4>অ্যাডমিন প্যানেল (Public Service)</h4>
+            <div id="admin-login">
+                <input type="password" id="admin-pin" placeholder="পিন কোড দিন">
+                <button class="btn" onclick="checkAdmin()">লগইন</button>
+            </div>
+            <div id="admin-content" style="display: none;">
+                <h5>ড্রাইভার তালিকা</h5>
+                <div id="driver-list"></div>
+                <hr>
+                <h5>মেসেজ/অফার পাঠান (১২)</h5>
+                <input type="text" id="offer-msg" placeholder="মেসেজ লিখুন">
+                <button class="btn btn-yellow" onclick="sendBroadcast()">সবার কাছে পাঠান</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="admin-trigger" onclick="switchView('admin-view')"></div>
+<canvas id="confetti"></canvas>
+
+<script>
+// ১. Firebase Initialization
+const firebaseConfig = {
+  apiKey: "AIzaSyDJmu9uD5rT5ee1jNLpMQaTVIa_-yTrPzw",
+  authDomain: "public-service-11054.firebaseapp.com",
+  databaseURL: "https://public-service-11054-default-rtdb.firebaseio.com",
+  projectId: "public-service-11054",
+  storageBucket: "public-service-11054.firebasestorage.app",
+  messagingSenderId: "639313474404",
+  appId: "1:639313474404:web:9ac4645e521021c044c071",
+  measurementId: "G-ZMCRHQ4VC3"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let currentDriver = null;
+
+// ভিউ পরিবর্তনের ফাংশন
+function switchView(id) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+}
+
+// ৩. কাস্টমার বুকিং
+function requestRide() {
+    const name = document.getElementById('cust-name').value;
+    const phone = document.getElementById('cust-phone').value;
+    const pickup = document.getElementById('pickup').value;
+    const drop = document.getElementById('drop').value;
+    const cat = document.getElementById('category').value;
+
+    if(!name || !phone) return alert("সব তথ্য দিন");
+
+    const rideId = Date.now();
+    db.ref('rides/' + rideId).set({
+        name, phone, pickup, drop, category: cat, status: 'pending'
+    });
+
+    document.getElementById('cust-radar').style.display = 'block';
+}
+
+// ৪. ড্রাইভার লগইন ও ১৩ নম্বর পয়েন্ট
+function driverLogin() {
+    const phone = document.getElementById('driver-phone-input').value;
+    if(!phone) return;
+    
+    db.ref('drivers/' + phone).once('value', (snap) => {
+        if(!snap.exists()) {
+            db.ref('drivers/' + phone).set({ phone, status: 'offline', active: false });
+        }
+        currentDriver = phone;
+        switchView('driver-dashboard');
+        listenForRides();
+    });
+}
+
+function toggleStatus() {
+    const btn = document.getElementById('online-btn');
+    if(btn.innerText === "Offline") {
+        btn.innerText = "Online";
+        btn.style.background = "#28a745";
+        db.ref('drivers/' + currentDriver).update({ status: 'online' });
+    } else {
+        btn.innerText = "Offline";
+        btn.style.background = "#222";
+        db.ref('drivers/' + currentDriver).update({ status: 'offline' });
+    }
+}
+
+// ৭ ও ১১. অ্যাডমিন প্যানেল
+function checkAdmin() {
+    const pin = document.getElementById('admin-pin').value;
+    if(pin === "787648255") {
+        document.getElementById('admin-login').style.display = 'none';
+        document.getElementById('admin-content').style.display = 'block';
+        loadDrivers();
+    } else {
+        alert("ভুল পিন!");
+    }
+}
+
+function loadDrivers() {
+    db.ref('drivers').on('value', (snap) => {
+        const list = document.getElementById('driver-list');
+        list.innerHTML = '';
+        snap.forEach(d => {
+            const data = d.val();
+            list.innerHTML += `<p>${data.phone} - ${data.active ? 'Active' : 'Locked'} 
+            <button onclick="activateDriver('${data.phone}')">Activate</button></p>`;
+        });
+    });
+}
+
+function activateDriver(phone) {
+    db.ref('drivers/' + phone).update({ active: true });
+}
+
+// ১২. মেসেজিং সিস্টেম
+function sendBroadcast() {
+    const msg = document.getElementById('offer-msg').value;
+    db.ref('broadcast').set({ message: msg, time: Date.now() });
+    alert("মেসেজ পাঠানো হয়েছে!");
+}
+
+// লিসেনার
+function listenForRides() {
+    db.ref('rides').on('child_added', (snap) => {
+        const ride = snap.val();
+        if(ride.status === 'pending') {
+            document.getElementById('ride-request-card').style.display = 'block';
+            document.getElementById('driver-search-anim').style.display = 'none';
+            document.getElementById('req-details').innerText = `${ride.pickup} থেকে ${ride.drop}`;
+        }
+    });
+}
+
+</script>
+</body>
+</html>
